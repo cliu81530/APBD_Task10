@@ -1,0 +1,91 @@
+@page "/students/create"
+@rendermode InteractiveServer
+@inject StudentApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>Create Student</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-md-7">
+        <h1 class="mb-4">Create New Student</h1>
+
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="alert alert-danger" />
+
+                    <div class="mb-3">
+                        <label class="form-label">Index Number <span class="text-danger">*</span></label>
+                        <InputText class="form-control" @bind-Value="_model.IndexNumber" placeholder="e.g. s12345" />
+                        <ValidationMessage For="() => _model.IndexNumber" />
+                    </div>
+
+                    <div class="row">
+                        <div class="col mb-3">
+                            <label class="form-label">First Name <span class="text-danger">*</span></label>
+                            <InputText class="form-control" @bind-Value="_model.FirstName" />
+                            <ValidationMessage For="() => _model.FirstName" />
+                        </div>
+                        <div class="col mb-3">
+                            <label class="form-label">Last Name <span class="text-danger">*</span></label>
+                            <InputText class="form-control" @bind-Value="_model.LastName" />
+                            <ValidationMessage For="() => _model.LastName" />
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Email <span class="text-danger">*</span></label>
+                        <InputText class="form-control" @bind-Value="_model.Email" placeholder="student@uni.edu" />
+                        <ValidationMessage For="() => _model.Email" />
+                    </div>
+
+                    <div class="mb-3" style="max-width:180px">
+                        <label class="form-label">Semester (1–8) <span class="text-danger">*</span></label>
+                        <InputNumber class="form-control" @bind-Value="_model.Semester" min="1" max="8" />
+                        <ValidationMessage For="() => _model.Semester" />
+                    </div>
+
+                    @if (_serverError is not null)
+                    {
+                        <ApiError Message="@_serverError" />
+                    }
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary" disabled="@_submitting">
+                            @(_submitting ? "Creating…" : "Create student")
+                        </button>
+                        <a class="btn btn-outline-secondary" href="/students">Cancel</a>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private readonly CreateStudentModel _model = new();
+    private bool _submitting;
+    private string? _serverError;
+
+    // OnValidSubmit fires only after all Data Annotations pass
+    private async Task SubmitAsync()
+    {
+        _submitting = true;
+        _serverError = null;
+        try
+        {
+            var created = await Api.CreateStudentAsync(_model);
+            // Redirect to the new student's details page
+            Nav.NavigateTo($"/students/{created.Id}");
+        }
+        catch (Exception ex)
+        {
+            _serverError = $"Could not create student: {ex.Message}";
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+}

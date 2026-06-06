@@ -1,0 +1,222 @@
+@page "/students/{Id:int}"
+@rendermode InteractiveServer
+@inject StudentApiClient Api
+@inject ObservedStudentsState ObservedState
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>@(_student?.FullName ?? "Student Details")</PageTitle>
+
+@if (_loading)
+{
+    <LoadingPanel Message="Loading student details…" />
+}
+else if (_error is not null)
+{
+    <ApiError Message="@_error" />
+}
+else if (_student is not null)
+{
+    <div class="d-flex justify-content-between align-items-start mb-3">
+        <div>
+            <h1>@_student.FullName</h1>
+            <span class="text-muted">@_student.IndexNumber · Semester @_student.Semester</span>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn @(ObservedState.IsObserved(Id) ? "btn-warning" : "btn-outline-secondary")"
+                    @onclick="() => ObservedState.Toggle(_student)">
+                @(ObservedState.IsObserved(Id) ? "⭐ Observed" : "☆ Mark as observed")
+            </button>
+            <a class="btn btn-outline-primary" href="/students">← Back</a>
+        </div>
+    </div>
+
+    <div class="card mb-4" style="max-width:480px">
+        <div class="card-body">
+            <h5 class="card-title">Contact</h5>
+            <p class="mb-1">
+                <strong>Email:</strong> @_student.Email
+                <button class="btn btn-sm btn-link p-0 ms-2" @onclick="CopyEmailAsync"
+                        title="Copy email to clipboard">📋 Copy</button>
+            </p>
+            @if (_copyMessage is not null)
+            {
+                <small class="text-success">@_copyMessage</small>
+            }
+        </div>
+    </div>
+
+    <ErrorBoundary>
+        <ChildContent>
+            <h3>Assigned Courses</h3>
+
+            @if (_coursesLoading)
+            {
+                <LoadingPanel Message="Loading courses…" />
+            }
+            else if (_coursesError is not null)
+            {
+                <ApiError Message="@_coursesError" />
+            }
+            else
+            {
+                <DataTable Items="_studentCourses" EmptyMessage="No courses assigned yet.">
+                    <HeaderTemplate>
+                        <th>Course</th>
+                        <th>ECTS</th>
+                        <th>Assigned at</th>
+                    </HeaderTemplate>
+                    <RowTemplate Context="sc">
+                        <td>@sc.CourseName</td>
+                        <td>@sc.Ects</td>
+                        <td>@sc.AssignedAt.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                    </RowTemplate>
+                </DataTable>
+            }
+
+            <div class="card mt-3" style="max-width:480px">
+                <div class="card-body">
+                    <h5 class="card-title">Assign a Course</h5>
+                    <EditForm Model="_assignModel" OnValidSubmit="AssignCourseAsync">
+                        <DataAnnotationsValidator />
+                        <div class="mb-2">
+                            <label class="form-label">Course</label>
+                            @if (_allCourses is null)
+                            {
+                                <p class="text-muted small">Loading courses…</p>
+                            }
+                            else
+                            {
+                                <InputSelect class="form-select" @bind-Value="_assignModel.CourseId">
+                                    <option value="0">-- Select a course --</option>
+                                    @foreach (var c in _allCourses)
+                                    {
+                                        <option value="@c.Id">@c.Name (@c.Ects ECTS)</option>
+                                    }
+                                </InputSelect>
+                            }
+                        </div>
+
+                        @if (_assignError is not null)
+                        {
+                            <ApiError Message="@_assignError" />
+                        }
+                        @if (_assignSuccess)
+                        {
+                            <div class="alert alert-success py-1">Course assigned!</div>
+                        }
+
+                        <button type="submit" class="btn btn-primary" disabled="@_assigning">
+                            @(_assigning ? "Assigning…" : "Assign")
+                        </button>
+                    </EditForm>
+                </div>
+            </div>
+        </ChildContent>
+        <ErrorContent Context="ex">
+            <ApiError Message="@($"Unexpected error: {ex.Message}")" />
+        </ErrorContent>
+    </ErrorBoundary>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private StudentDto? _student;
+    private bool _loading;
+    private string? _error;
+
+    private List<StudentCourseDto>? _studentCourses;
+    private List<CourseDto>? _allCourses;
+    private bool _coursesLoading;
+    private string? _coursesError;
+
+    private AssignCourseModel _assignModel = new();
+    private bool _assigning;
+    private string? _assignError;
+    private bool _assignSuccess;
+
+    private string? _copyMessage;
+    private IJSObjectReference? _jsModule;
+
+    // OnInitializedAsync: loads course list once (doesn't depend on Id)
+    protected override async Task OnInitializedAsync()
+    {
+        try { _allCourses = await Api.GetCoursesAsync(); }
+        catch { /* handled in form */ }
+    }
+
+    // OnParametersSetAsync: reloads whenever the Id route parameter changes
+    protected override async Task OnParametersSetAsync()
+    {
+        _assignModel = new();
+        _assignError = null;
+        _assignSuccess = false;
+        await LoadStudentAsync();
+        await LoadCoursesAsync();
+    }
+
+    // OnAfterRenderAsync: JS module import must happen after DOM exists
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _jsModule = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./js/interop.js");
+        }
+    }
+
+    private async Task LoadStudentAsync()
+    {
+        _loading = true; _error = null;
+        try { _student = await Api.GetStudentAsync(Id); }
+        catch (Exception ex) { _error = $"Could not load student: {ex.Message}"; }
+        finally { _loading = false; }
+    }
+
+    private async Task LoadCoursesAsync()
+    {
+        _coursesLoading = true; _coursesError = null;
+        try { _studentCourses = await Api.GetStudentCoursesAsync(Id); }
+        catch (Exception ex) { _coursesError = $"Could not load courses: {ex.Message}"; }
+        finally { _coursesLoading = false; }
+    }
+
+    private async Task AssignCourseAsync()
+    {
+        if (_assignModel.CourseId == 0) { _assignError = "Please select a course."; return; }
+        _assigning = true; _assignError = null; _assignSuccess = false;
+        try
+        {
+            await Api.AssignCourseAsync(Id, _assignModel.CourseId);
+            _assignSuccess = true;
+            _assignModel = new();
+            await LoadCoursesAsync();
+        }
+        catch (Exception ex) { _assignError = $"Could not assign: {ex.Message}"; }
+        finally { _assigning = false; }
+    }
+
+    // JS Interop: clipboard copy via imported ES module
+    private async Task CopyEmailAsync()
+    {
+        if (_student is null || _jsModule is null) return;
+        await _jsModule.InvokeVoidAsync("copyToClipboard", _student.Email);
+        _copyMessage = "Copied!";
+        await Task.Delay(2000);
+        _copyMessage = null;
+        StateHasChanged();
+    }
+
+    // IAsyncDisposable: release JS module reference to avoid memory leaks
+    public async ValueTask DisposeAsync()
+    {
+        if (_jsModule is not null)
+            try { await _jsModule.DisposeAsync(); } catch { }
+    }
+
+    private class AssignCourseModel
+    {
+        public int CourseId { get; set; }
+    }
+}

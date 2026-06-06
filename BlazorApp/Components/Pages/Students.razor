@@ -1,0 +1,85 @@
+@page "/students"
+@rendermode InteractiveServer
+@inject StudentApiClient Api
+@inject ObservedStudentsState ObservedState
+
+<PageTitle>Students</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1>Students</h1>
+    <a class="btn btn-success" href="/students/create">+ New student</a>
+</div>
+
+<ErrorBoundary>
+    <ChildContent>
+        @if (_loading)
+        {
+            <LoadingPanel Message="Fetching students from API…" />
+        }
+        else if (_error is not null)
+        {
+            <ApiError Message="@_error">
+                <button class="btn btn-sm btn-outline-danger mt-1" @onclick="LoadAsync">Retry</button>
+            </ApiError>
+        }
+        else
+        {
+            <DataTable Items="_students" EmptyMessage="No students found.">
+                <HeaderTemplate>
+                    <th>Index</th>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Semester</th>
+                    <th>Observed</th>
+                    <th></th>
+                </HeaderTemplate>
+                <RowTemplate Context="s">
+                    <td>@s.IndexNumber</td>
+                    <td>@s.FullName</td>
+                    <td>@s.Email</td>
+                    <td>@s.Semester</td>
+                    <td class="text-center">
+                        <button class="btn btn-sm btn-link p-0 fs-5"
+                                title="Toggle observed"
+                                @onclick="() => ObservedState.Toggle(s)">
+                            @(ObservedState.IsObserved(s.Id) ? "⭐" : "☆")
+                        </button>
+                    </td>
+                    <td>
+                        <a class="btn btn-sm btn-outline-primary" href="/students/@s.Id">Details</a>
+                    </td>
+                </RowTemplate>
+            </DataTable>
+        }
+    </ChildContent>
+    <ErrorContent Context="ex">
+        <ApiError Message="@($"Unexpected error: {ex.Message}")" />
+    </ErrorContent>
+</ErrorBoundary>
+
+@code {
+    private List<StudentDto>? _students;
+    private bool _loading;
+    private string? _error;
+
+    // OnInitializedAsync: runs once when the component is first created
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _students = await Api.GetStudentsAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not load students: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

@@ -1,0 +1,18 @@
+@if (Message is not null)
+{
+    <div class="alert alert-danger d-flex align-items-start gap-2" role="alert">
+        <span>⚠️</span>
+        <div>
+            <strong>Error:</strong> @Message
+            @if (ChildContent is not null)
+            {
+                <div class="mt-1">@ChildContent</div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,33 @@
+@* Generic table with RenderFragment<T> – reused in Students, StudentDetails, ObservedStudents *@
+@typeparam TItem
+
+@if (Items is null || !Items.Any())
+{
+    <p class="text-muted fst-italic">@EmptyMessage</p>
+}
+else
+{
+    <table class="table table-hover table-bordered align-middle">
+        <thead class="table-light">
+            <tr>@HeaderTemplate</tr>
+        </thead>
+        <tbody>
+            @foreach (var item in Items)
+            {
+                <tr>@RowTemplate(item)</tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<TItem>? Items { get; set; }
+
+    /// <summary>Header cells rendered inside &lt;thead&gt;&lt;tr&gt;.</summary>
+    [Parameter, EditorRequired] public RenderFragment HeaderTemplate { get; set; } = default!;
+
+    /// <summary>Row cells rendered per item inside &lt;tbody&gt;&lt;tr&gt;.</summary>
+    [Parameter, EditorRequired] public RenderFragment<TItem> RowTemplate { get; set; } = default!;
+
+    [Parameter] public string EmptyMessage { get; set; } = "No items found.";
+}
